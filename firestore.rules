@@ -1,0 +1,212 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidId(id) {
+      return id is string
+        && id.size() >= 1
+        && id.size() <= 128
+        && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isBootstrappedAdminEmail() {
+      return isVerifiedUser()
+        && request.auth.token.email == 'nhrafi.personal@gmail.com';
+    }
+
+    function isAdmin() {
+      return isVerifiedUser() && (
+        request.auth.token.email == 'nhrafi.personal@gmail.com'
+        || exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidEstimate(est) {
+      return est is map
+        && est.keys().hasAll([
+          'minUsd',
+          'maxUsd',
+          'minDays',
+          'maxDays',
+          'includedDeliverables',
+          'bundleDiscountApplied',
+          'monthlyRetainerUsd'
+        ])
+        && est.keys().hasOnly([
+          'minUsd',
+          'maxUsd',
+          'minDays',
+          'maxDays',
+          'includedDeliverables',
+          'bundleDiscountApplied',
+          'monthlyRetainerUsd'
+        ])
+        && est.minUsd is int && est.minUsd >= 0 && est.minUsd <= 1000000
+        && est.maxUsd is int && est.maxUsd >= est.minUsd && est.maxUsd <= 1000000
+        && est.minDays is int && est.minDays >= 0 && est.minDays <= 365
+        && est.maxDays is int && est.maxDays >= est.minDays && est.maxDays <= 365
+        && est.bundleDiscountApplied is bool
+        && est.monthlyRetainerUsd is int && est.monthlyRetainerUsd >= 0 && est.monthlyRetainerUsd <= 50000
+        && est.includedDeliverables is list
+        && est.includedDeliverables.size() <= 20
+        && (
+          est.includedDeliverables.size() == 0
+          || (est.includedDeliverables[0] is string && est.includedDeliverables[0].size() <= 240)
+        );
+    }
+
+    function isValidOrder(data) {
+      return data is map
+        && data.keys().hasAll([
+          'orderId',
+          'ownerUid',
+          'createdAt',
+          'updatedAt',
+          'status',
+          'selectedServices',
+          'serviceTitles',
+          'stage',
+          'urgency',
+          'includeMaintenance',
+          'estimate',
+          'clientName',
+          'clientEmail',
+          'projectBrief'
+        ])
+        && data.keys().hasOnly([
+          'orderId',
+          'ownerUid',
+          'createdAt',
+          'updatedAt',
+          'status',
+          'selectedServices',
+          'serviceTitles',
+          'stage',
+          'urgency',
+          'includeMaintenance',
+          'estimate',
+          'clientName',
+          'clientEmail',
+          'contactHandle',
+          'repoOrLiveUrl',
+          'projectBrief'
+        ])
+        && data.orderId is string
+        && data.orderId.size() >= 10
+        && data.orderId.size() <= 24
+        && data.orderId.matches('^STN-[0-9]{4}-[0-9]{4}$')
+        && data.ownerUid is string
+        && data.ownerUid.size() >= 1
+        && data.ownerUid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp
+        && data.status is string
+        && data.status in [
+          'Received — Pending Engineering Review',
+          'Architecture Audit Scheduled',
+          'In Active Engineering',
+          'QA & Security Hardening',
+          'Delivered — Spotless Production'
+        ]
+        && data.selectedServices is list
+        && data.selectedServices.size() >= 1
+        && data.selectedServices.size() <= 6
+        && data.selectedServices[0] is string
+        && data.selectedServices[0].size() <= 64
+        && data.serviceTitles is list
+        && data.serviceTitles.size() >= 1
+        && data.serviceTitles.size() <= 6
+        && data.serviceTitles[0] is string
+        && data.serviceTitles[0].size() <= 160
+        && data.stage is string
+        && data.stage in ['scratch', 'vibe-fix', 'scale-existing']
+        && data.urgency is string
+        && data.urgency in ['standard', 'priority', 'emergency']
+        && data.includeMaintenance is bool
+        && isValidEstimate(data.estimate)
+        && data.clientName is string
+        && data.clientName.size() >= 2
+        && data.clientName.size() <= 120
+        && data.clientEmail is string
+        && data.clientEmail.size() >= 5
+        && data.clientEmail.size() <= 160
+        && (!('contactHandle' in data) || (data.contactHandle is string && data.contactHandle.size() <= 120))
+        && (!('repoOrLiveUrl' in data) || (data.repoOrLiveUrl is string && data.repoOrLiveUrl.size() <= 500))
+        && data.projectBrief is string
+        && data.projectBrief.size() >= 12
+        && data.projectBrief.size() <= 4000;
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId)
+        && isVerifiedUser()
+        && (existing().ownerUid == request.auth.uid || isAdmin());
+
+      // Zero get()/exists() in allow list to prevent O(n) read amplification
+      allow list: if isVerifiedUser()
+        && (existing().ownerUid == request.auth.uid || isBootstrappedAdminEmail());
+
+      allow create: if isValidId(orderId)
+        && isVerifiedUser()
+        && isValidOrder(incoming())
+        && incoming().orderId == orderId
+        && incoming().ownerUid == request.auth.uid
+        && incoming().status == 'Received — Pending Engineering Review'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidId(orderId)
+        && isVerifiedUser()
+        && isValidOrder(incoming())
+        && incoming().orderId == existing().orderId
+        && incoming().ownerUid == existing().ownerUid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          isAdmin()
+          || (
+            existing().ownerUid == request.auth.uid
+            && existing().status != 'Delivered — Spotless Production'
+            && incoming().status == existing().status
+            && incoming().diff(existing()).affectedKeys().hasOnly([
+              'contactHandle',
+              'repoOrLiveUrl',
+              'projectBrief',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isValidId(orderId) && isAdmin();
+    }
+
+    match /admins/{adminUid} {
+      allow get: if isValidId(adminUid)
+        && isVerifiedUser()
+        && (request.auth.uid == adminUid || isAdmin());
+      allow list: if false;
+      allow create, update, delete: if false;
+    }
+  }
+}

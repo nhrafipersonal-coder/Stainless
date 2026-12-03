@@ -1,0 +1,146 @@
+{
+  "entities": {
+    "Order": {
+      "title": "Project Order",
+      "description": "A software engineering project order submitted via the STAINLESS order portal.",
+      "type": "object",
+      "properties": {
+        "orderId": {
+          "type": "string",
+          "description": "Unique reference ID formatted as STN-YYYY-XXXX.",
+          "minLength": 10,
+          "maxLength": 24,
+          "pattern": "^STN-[0-9]{4}-[0-9]{4}$"
+        },
+        "ownerUid": {
+          "type": "string",
+          "description": "Firebase Auth UID of the authenticated client who submitted the order.",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was created."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server timestamp when the order was last updated."
+        },
+        "status": {
+          "type": "string",
+          "description": "Current engineering lifecycle status of the order.",
+          "enum": [
+            "Received — Pending Engineering Review",
+            "Architecture Audit Scheduled",
+            "In Active Engineering",
+            "QA & Security Hardening",
+            "Delivered — Spotless Production"
+          ]
+        },
+        "selectedServices": {
+          "type": "array",
+          "description": "List of selected STAINLESS engineering service IDs."
+        },
+        "serviceTitles": {
+          "type": "array",
+          "description": "Human-readable titles of selected services."
+        },
+        "stage": {
+          "type": "string",
+          "description": "Client project stage.",
+          "enum": ["scratch", "vibe-fix", "scale-existing"]
+        },
+        "urgency": {
+          "type": "string",
+          "description": "Requested delivery urgency tier.",
+          "enum": ["standard", "priority", "emergency"]
+        },
+        "includeMaintenance": {
+          "type": "boolean",
+          "description": "Whether monthly SLA maintenance is included."
+        },
+        "estimate": {
+          "type": "object",
+          "description": "Structured live quote calculation breakdown."
+        },
+        "clientName": {
+          "type": "string",
+          "description": "Client or company display name.",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "clientEmail": {
+          "type": "string",
+          "format": "email",
+          "description": "Client contact email address.",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "contactHandle": {
+          "type": "string",
+          "description": "Optional WhatsApp or Telegram contact handle.",
+          "maxLength": 120
+        },
+        "repoOrLiveUrl": {
+          "type": "string",
+          "description": "Optional GitHub repository or live deployment URL.",
+          "maxLength": 500
+        },
+        "projectBrief": {
+          "type": "string",
+          "description": "Detailed engineering brief submitted by the client.",
+          "minLength": 12,
+          "maxLength": 4000
+        }
+      },
+      "required": [
+        "orderId",
+        "ownerUid",
+        "createdAt",
+        "updatedAt",
+        "status",
+        "selectedServices",
+        "serviceTitles",
+        "stage",
+        "urgency",
+        "includeMaintenance",
+        "estimate",
+        "clientName",
+        "clientEmail",
+        "projectBrief"
+      ]
+    },
+    "AdminUser": {
+      "title": "Admin User",
+      "description": "Designated studio administrator marker document keyed by Firebase Auth UID.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "description": "Verified administrator email address.",
+          "minLength": 5,
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "description": "Administrator role label.",
+          "enum": ["admin"]
+        }
+      },
+      "required": ["email", "role"]
+    }
+  },
+  "firestore": {
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Client engineering project orders indexed by STN-YYYY-XXXX reference ID."
+    },
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Studio administrator role registry used for RBAC checks."
+    }
+  }
+}

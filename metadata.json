@@ -1,0 +1,6 @@
+{
+  "name": "STAINLESS — Production Software Engineering Studio",
+  "description": "From Messy Code to Spotless Production. Vibe-code rescue, full-stack web applications, Android apps, database security hardening, and managed cloud DevOps.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
